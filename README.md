@@ -95,6 +95,9 @@ Variables de `.env` :
 | `DJANGO_SECRET_KEY` | Clé secrète Django |
 | `DJANGO_DEBUG` | `True` en développement |
 | `DJANGO_ALLOWED_HOSTS` | Hôtes autorisés |
+| `DJANGO_DB_PATH` | Chemin de la base SQLite (défaut : `backend/db.sqlite3`) |
+| `DJANGO_CORS_ALLOWED_ORIGINS` | Origines CORS autorisées (défaut : frontend local) |
+| `DJANGO_CSRF_TRUSTED_ORIGINS` | Origines de confiance CSRF |
 | `GEMINI_API_KEY` | Clé Google Gemini (assistant IA) |
 | `GEMINI_MODEL` | Modèle Gemini (défaut : `gemini-3.5-flash-lite`) |
 
@@ -183,7 +186,7 @@ pour le stock et les ventes, permissions par rôle.
 ## 7. Tests
 
 ```powershell
-# Backend : 39 tests (dont 10 scénarios d'audit de bout en bout :
+# Backend : 41 tests (dont 10 scénarios d'audit de bout en bout :
 # permissions, produit/image, stock, vente/annulation, caisse, inventaire,
 # alertes, tableaux de bord, CORS, assistant Gemini simulé)
 cd backend
@@ -201,7 +204,35 @@ npm run build
 
 ---
 
-## 8. Choix techniques
+## 8. Déploiement en production (Nginx + Gunicorn)
+
+Le build Angular de production remplace `environment.ts` par
+`environment.prod.ts` : l'API est appelée en URL relative `/api/v1`, servie
+par le même domaine que l'application (pas de CORS nécessaire).
+
+```powershell
+cd frontend
+npm run build          # génère dist/frontend/browser
+```
+
+Côté serveur (Ubuntu, Python 3.12+, Nginx) :
+
+- installer les dépendances Python : `pip install -r backend/requirements.txt`
+  (inclut Gunicorn) ;
+- renseigner `backend/.env` avec `DJANGO_DEBUG=False`, `DJANGO_ALLOWED_HOSTS`
+  (IP ou domaine), une `DJANGO_SECRET_KEY` aléatoire,
+  `DJANGO_DB_PATH=/var/lib/gestionboutique/db.sqlite3` et `GEMINI_API_KEY` ;
+- exécuter `python manage.py migrate`, `collectstatic` et `seed_demo`, puis
+  remplacer les mots de passe de démonstration par des mots de passe forts ;
+- lancer Gunicorn : `gunicorn config.wsgi:application --bind 127.0.0.1:8000 --workers 3` ;
+- Nginx sert `dist/frontend/browser` (avec fallback SPA vers `index.html`),
+  `/static/` et `/media/`, et relaie `/api/` et `/admin/` vers Gunicorn.
+
+Le pare-feu n'ouvre que les ports 22 (SSH), 80 (HTTP) et 443 (HTTPS).
+
+---
+
+## 9. Choix techniques
 
 - Le stock n'est modifié que par des `MouvementStock` : même le stock initial
   saisi à la création d'un produit crée une entrée tracée.
